@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>♥</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marck+Script&display=swap" rel="stylesheet">
+<style>
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: radial-gradient(ellipse at 50% 45%, #2b0711 0%, #0b0205 72%);
+    overflow: hidden; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #quote {
+    position: fixed; left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    font-family: "Marck Script", "Segoe Script", cursive;
+    color: #fff1ea; text-align: center; line-height: 1.12; white-space: nowrap;
+    text-shadow: 0 0 14px rgba(255,61,79,.9), 0 0 36px rgba(255,61,79,.5);
+    opacity: 0; pointer-events: none; transition: opacity 1.8s ease;
+  }
+  #quote.on { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<div id="quote">Ты — моё любимое<br>место на свете</div>
+
+<script>
+const PHRASES = [
+  "Я тебя люблю", "I love you", "Je t’aime", "Te quiero", "Ti amo", "Ich liebe dich",
+  "Мен сені жақсы көремін", "Seni seviyorum", "أحبك", "愛してる", "사랑해", "我爱你",
+  "Eu te amo", "Kocham cię", "Я тебе кохаю", "मैं तुमसे प्यार करता हूँ", "Σ’ αγαπώ",
+  "Ik hou van jou", "Jag älskar dig", "Seni sevaman", "دوستت دارم", "אני אוהב אותך",
+  "ฉันรักเธอ", "Anh yêu em", "Te amo", "Rakastan sinua", "Miluji tě", "Te iubesc",
+  "Szeretlek", "მიყვარხარ", "Սիրում եմ քեզ", "Aku cinta kamu", "Te iubesc", "Mahal kita"
+];
+const COLORS = ["#ff3d4f", "#ff3d4f", "#ff5964", "#e8334a", "#ff7a85", "#ffb0b8"];
+const FONT = '"Segoe UI", system-ui, "Noto Sans", Arial, sans-serif';
+
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const quoteEl = document.getElementById("quote");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+let W, H, U, HY, items = [], start = 0, rows = 1;
+
+const CY = 2.5;   // вертикальный центр сердца
+function heartPoly(N) {
+  const p = [];
+  for (let i = 0; i < N; i++) {
+    const t = (i / N) * Math.PI * 2;
+    p.push([16 * Math.pow(Math.sin(t), 3) * U,
+            (-(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) - CY) * U]);
+  }
+  return p;
+}
+function spans(poly, y) {            // пересечения горизонтали с контуром → отрезки
+  const xs = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y))
+      xs.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+  }
+  xs.sort((m, n) => m - n);
+  const out = [];
+  for (let i = 0; i + 1 < xs.length; i += 2) out.push([xs[i], xs[i + 1]]);
+  return out;
+}
+function meet(A, B) {
+  const out = [];
+  for (const a of A) for (const b of B) {
+    const lo = Math.max(a[0], b[0]), hi = Math.min(a[1], b[1]);
+    if (hi > lo) out.push([lo, hi]);
+  }
+  return out;
+}
+function rng(seed) {
+  return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+
+function layout() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  U = Math.min(W * 0.95 / 33, H * 0.92 / 35);
+  HY = H / 2 - 2.9 * U;                       // сердце немного выше центра, внизу место под цитату
+
+  quoteEl.style.fontSize = (U * 1.85) + "px";
+  const qh = quoteEl.getBoundingClientRect().height || U * 4.2;
+  quoteEl.style.top = (HY + 14.5 * U + 1.3 * U + qh / 2) + "px";
+
+  const poly = heartPoly(500);
+  const rand = rng(77);
+  const baseFs = Math.max(9, U * 0.85);
+  const scale = [1, 0.88, 1.12, 0.94, 1.2, 0.9, 1.05];
+  const top = Math.min(...poly.map(p => p[1])), bot = Math.max(...poly.map(p => p[1]));
+
+  items = []; rows = 0;
+  let y = top + baseFs * 0.9, last = [];
+  while (y < bot - baseFs * 0.6) {
+    const fs = baseFs * scale[rows % scale.length], h = fs * 1.5;
+    ctx.font = `600 ${fs}px ${FONT}`;
+    const yc = y + h / 2;
+    let sp = meet(meet(spans(poly, yc - h * 0.42), spans(poly, yc)), spans(poly, yc + h * 0.42));
+    sp = sp.map(s => [s[0] + fs * 0.55, s[1] - fs * 0.55]);
+
+    for (const [x0, x1] of sp) {
+      const width = x1 - x0;
+      if (width < fs * 3.2) continue;
+      const row = []; let sum = 0;
+      for (;;) {
+        let pick = null;
+        for (let tries = 0; tries < 10 && !pick; tries++) {
+          const txt = PHRASES[Math.floor(rand() * PHRASES.length)];
+          if (last.includes(txt) || row.some(r => r.txt === txt)) continue;
+          const w = ctx.measureText(txt).width;
+          if (sum + w + row.length * fs * 0.9 <= width) pick = { txt, w };
+        }
+        if (!pick) break;
+        row.push(pick); sum += pick.w; last = [pick.txt, ...last].slice(0, 6);
+      }
+      if (!row.length) continue;
+      const gap = row.length > 1 ? (width - sum) / (row.length - 1) : 0;
+      let x = row.length > 1 ? x0 : x0 + (width - sum) / 2;
+      for (const r of row) {
+        items.push({ txt: r.txt, x, y: yc, fs, col: COLORS[Math.floor(rand() * COLORS.length)], row: rows });
+        x += r.w + gap;
+      }
+    }
+    y += h; rows++;
+  }
+  for (const it of items) it.delay = (it.row / rows) * 2.3 + rand() * 0.25;
+}
+
+function draw(now) {
+  const t = (now - start) / 1000;
+  ctx.clearRect(0, 0, W, H);
+
+  let beat = 0;
+  if (t > 3.8 || reduced) {
+    const ph = ((t - 3.8) % 1.5) / 1.5;
+    beat = 0.022 * Math.exp(-Math.pow((ph - 0.08) / 0.05, 2)) +
+           0.014 * Math.exp(-Math.pow((ph - 0.26) / 0.06, 2));
+  }
+  const k = 1 + beat;
+
+  ctx.save();
+  ctx.translate(W / 2, HY);
+  ctx.scale(k, k);
+  ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  let curFs = 0;
+  for (const it of items) {
+    const a = reduced ? 1 : Math.min(1, Math.max(0, (t - it.delay) / 0.7));
+    if (a <= 0) continue;
+    if (it.fs !== curFs) { ctx.font = `600 ${it.fs}px ${FONT}`; curFs = it.fs; }
+    ctx.globalAlpha = a;
+    ctx.fillStyle = it.col;
+    ctx.fillText(it.txt, it.x, it.y);
+  }
+  ctx.restore();
+
+  if (t > 2.7 || reduced) quoteEl.classList.add("on");
+  requestAnimationFrame(draw);
+}
+
+function restart() { start = performance.now(); quoteEl.classList.remove("on"); }
+
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
+  layout();
+  start = performance.now();
+  requestAnimationFrame(draw);
+});
+addEventListener("resize", layout);
+document.body.addEventListener("click", restart);
+</script>
+</body>
+</html>
